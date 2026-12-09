@@ -4,7 +4,7 @@ from typing import Annotated
 from pydantic import AfterValidator
 from pydantic_settings import BaseSettings, CliSettingsSource, PydanticBaseSettingsSource, SettingsConfigDict
 
-from my_project._logger_configurator import configure_logger, LoggerConfiguration
+from lichessbot._logger_configurator import configure_logger, LoggerConfiguration
 
 
 _DOTENV_VARIABLE_NAME = 'MY_PROJECT_DOTENV_FILE'

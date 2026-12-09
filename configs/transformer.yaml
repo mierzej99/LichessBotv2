@@ -1,0 +1,14 @@
+# Training configuration: transformer value network.
+# Skeleton only - values will be finalized in phase 2/4. See techspec.md.
+#
+# model: transformer
+# dataset: data/processed/dataset.parquet
+# target:
+#   kind: tanh
+#   scale: 1000
+# batch_size: 1024
+# lr: 0.0003
+# epochs: 50
+# seed: 42
+# device: auto
+# checkpoint_every: 5

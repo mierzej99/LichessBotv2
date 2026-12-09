@@ -2,8 +2,8 @@ import sys
 
 from loguru import logger
 
-from my_project._run import run
-from my_project._settings import Settings
+from lichessbot._run import run
+from lichessbot._settings import Settings
 
 
 def main() -> int:

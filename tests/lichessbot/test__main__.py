@@ -4,7 +4,7 @@ import pytest
 from loguru import logger
 from pytest_mock import MockerFixture
 
-from my_project.__main__ import main
+from lichessbot.__main__ import main
 
 
 _TESTED_MODULE = main.__module__

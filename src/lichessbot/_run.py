@@ -1,6 +1,6 @@
 from loguru import logger
 
-from my_project._settings import Settings
+from lichessbot._settings import Settings
 
 
 def run(settings: Settings) -> None:

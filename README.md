@@ -1,6 +1,8 @@
-# My Project
+# LichessBot v2
 
-[Project description]
+Neural chess value models with MLflow training, arena evaluation and Lichess deployment.
+
+The full implementation plan lives in [techspec.md](techspec.md).
 
 ## Additional documentation
 

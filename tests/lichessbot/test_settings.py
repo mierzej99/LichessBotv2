@@ -4,8 +4,8 @@ from pathlib import Path
 import pytest
 from _pytest.fixtures import SubRequest
 
-import my_project._settings
-from my_project._settings import _DOTENV_VARIABLE_NAME
+import lichessbot._settings
+from lichessbot._settings import _DOTENV_VARIABLE_NAME
 
 
 @pytest.fixture
@@ -45,13 +45,13 @@ def dotenv_file_mock(request: SubRequest, monkeypatch: pytest.MonkeyPatch, tmp_p
 )
 def test_model_configuration(env_vars_mock: dict[str, str | None], dotenv_file: str):
     _ = env_vars_mock
-    importlib.reload(my_project._settings)
+    importlib.reload(lichessbot._settings)
 
-    assert my_project._settings.Settings.model_config['env_file'] == dotenv_file
-    assert my_project._settings.Settings.model_config['env_file_encoding'] == 'utf-8'
-    assert my_project._settings.Settings.model_config['env_prefix'] == ''
-    assert my_project._settings.Settings.model_config['extra'] == 'ignore'
-    assert my_project._settings.Settings.model_config['validate_default'] is True
+    assert lichessbot._settings.Settings.model_config['env_file'] == dotenv_file
+    assert lichessbot._settings.Settings.model_config['env_file_encoding'] == 'utf-8'
+    assert lichessbot._settings.Settings.model_config['env_prefix'] == ''
+    assert lichessbot._settings.Settings.model_config['extra'] == 'ignore'
+    assert lichessbot._settings.Settings.model_config['validate_default'] is True
 
 
 @pytest.mark.parametrize(
@@ -173,6 +173,6 @@ def test_settings_priority(
     expected_file_prefix: str,
 ):
     _ = env_vars_mock, cli_vars_mock, dotenv_file_mock
-    importlib.reload(my_project._settings)
-    settings = my_project._settings.Settings.model_validate(init)
+    importlib.reload(lichessbot._settings)
+    settings = lichessbot._settings.Settings.model_validate(init)
     assert settings.logger_config.file_prefix == expected_file_prefix

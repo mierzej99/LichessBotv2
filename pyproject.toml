@@ -1,11 +1,11 @@
 [project]
-name = "my-project"
+name = "lichessbot"
 dynamic = ["version"]
-description = "My project description"
+description = "Neural chess value models with MLflow training, arena evaluation and Lichess deployment"
 authors = [{ name = "KRunchPL", email = "krunchfrompoland@gmail.com" }]
 license = "Apache-2.0"
 readme = "README.md"
-requires-python = ">=3.14,<4.0"
+requires-python = ">=3.13,<4.0"
 dependencies = [
     "loguru>=0.7.3,<0.8.0",
     "pydantic>=2.13.5,<3.0.0",
@@ -25,18 +25,18 @@ dev = [
 ]
 
 [project.urls]
-homepage = "https://github.com/KRunchPL/my-project"
-repository = "https://github.com/KRunchPL/my-project"
-documentation = "https://github.com/KRunchPL/my-project"
+homepage = "https://github.com/mierzej99/LichessBotv2"
+repository = "https://github.com/mierzej99/LichessBotv2"
+documentation = "https://github.com/mierzej99/LichessBotv2"
 
 [project.scripts]
-my-project = "my_project.__main__:main"
+lichessbot = "lichessbot.__main__:main"
 
 [tool.deptry]
-known_first_party = ["my_project"]
+known_first_party = ["lichessbot"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/my_project"]
+packages = ["src/lichessbot"]
 
 [tool.hatch.version]
 scheme = "semver"

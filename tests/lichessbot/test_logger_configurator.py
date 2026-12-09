@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import sys
 from pathlib import Path
 from typing import Literal, TYPE_CHECKING
@@ -7,7 +9,7 @@ import pytest
 from loguru import logger
 from pytest_mock import MockerFixture
 
-from my_project._logger_configurator import (
+from lichessbot._logger_configurator import (
     _DEBUG_FORMAT,
     _INFO_FORMAT,
     _PythonToLoguruRedirectHandler,

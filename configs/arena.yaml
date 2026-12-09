@@ -1,0 +1,17 @@
+# Arena configuration: champion vs challenger.
+# Skeleton only - values will be finalized in phase 5. See techspec.md.
+#
+# pairs: 100
+# a:
+#   model: "@champion"
+#   depth: 1
+# b:
+#   model: "@challenger"
+#   depth: 3
+# max_plies: 300
+# workers: 4
+# openings:
+#   - "<FEN>"
+# promote:
+#   min_pairs: 100
+#   min_score: 0.55
