@@ -12,6 +12,7 @@
 # workers: 4
 # openings:
 #   - "<FEN>"
+# confidence_level: 0.95
 # promote:
 #   min_pairs: 100
 #   min_score: 0.55

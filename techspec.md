@@ -17,7 +17,8 @@ Zbudować pipeline, w którym da się w powtarzalny sposób:
 2. wytrenować dowolną architekturę (CNN, transformer, ...),
 3. zalogować eksperyment i model w MLflow,
 4. rozegrać mecz nowego kandydata z aktualnym championem (N partii),
-5. promować nowy model tylko po wygranej,
+5. po ustawieniu pierwszego championa promować kolejnych kandydatów tylko po
+   spełnieniu kryteriów areny,
 6. wdrożyć championa jako silnik `homemade` na Lichessie.
 
 Trening lokalny i na wynajmowanym klastrze GPU ma używać tego samego kodu i tego
@@ -31,12 +32,12 @@ samego, zdalnego MLflow.
 |---|---|
 | Python | 3.13 (dev/train); `requires-python = ">=3.13"` |
 | Silnik Lichess | `homemade` (bez przepisywania na UCI) |
-| Storage danych | brak S3/R2 — dataset pobierany z Kaggle przy każdym uruchomieniu |
+| Storage danych | brak S3/R2 — przypięta wersja datasetu pobierana z Kaggle przy każdym uruchomieniu |
 | Tracking | MLflow: lokalnie SQLite, docelowo serwer na VPS z lokalnym dyskiem artefaktów |
 | Search | minimax jest częścią **Agenta**, nie sieci neuronowej |
 | Architektury | CNN i transformer za jednym kontraktem value-network |
 | Dataset | model-agnostic: `FEN + cp + split`; kodowanie na bieżąco w `Dataset` |
-| Promocja | aliasy MLflow `@challenger` → `@champion` po przejściu progu areny |
+| Promocja | `@champion` wskazuje dokładnie przetestowaną wersję z runu areny; pierwszy champion ustawiany jawnie |
 
 ---
 
@@ -50,6 +51,7 @@ LichessBotv2/
 ├── configs/
 │   ├── cnn_shallow.yaml            # konfiguracja treningu
 │   ├── transformer.yaml
+│   ├── evaluations.yaml            # wersja Kaggle i format ocen źródłowych
 │   └── arena.yaml                  # otwarcia, liczba par, próg promocji
 ├── data/                           # gitignore
 │   ├── raw/                        # surowe dane z Kaggle
@@ -116,20 +118,27 @@ def tokens_v1(board: chess.Board) -> torch.Tensor: ...  # (T, D), T = 65
 **`transform`** — model-agnostic, uruchamiany raz na maszynę:
 
 ```
-lichessbot transform --source evaluations --input data/raw/chessData.csv \
-    --out data/processed
+lichessbot transform --source evaluations --source-config configs/evaluations.yaml \
+    --input data/raw/chessData.csv --out data/processed
 ```
 
 - czytanie chunkami (pandas/pyarrow), walidacja `chess.Board(fen)`,
-- parser `Evaluation`: liczby, znaki, `mate in N`, `#N`, `#-N` → `±10000` cp,
-- autodetekcja jednostki (`cp` vs pionki) po maksimum |eval|,
+- `configs/evaluations.yaml` określa slug i przypiętą wersję datasetu Kaggle, wejściową
+  jednostkę (`cp` lub pionki) oraz perspektywę ocen (białe, czarne lub strona na ruchu),
+- `transform` odrzuca konfigurację z brakującymi wartościami lub nieobsługiwaną
+  jednostką albo perspektywą,
+- parser `Evaluation` normalizuje oceny liczbowe do `cp` z perspektywy białych
+  (1 pionek = 100 cp); zapis mata (`mate in N`, `#N`, `#-N`) mapuje na `+10000` cp
+  przy wygranej białych i `-10000` cp przy wygranej czarnych,
 - wynik: `dataset.parquet` (`fen: string`, `cp: float32`, `split: int8`),
-- `dataset_info.json`: hash pliku, liczba wierszy, statystyki, licznik odrzuceń,
-  wersja encodingu, użyta jednostka,
+- `dataset_info.json`: slug i wersja źródła, hash pliku wejściowego i wynikowego,
+  wejściowa jednostka i perspektywa, liczba wierszy, statystyki, licznik odrzuceń,
+  wersja encodingu,
 - deterministyczny split po hashu FEN (np. 98/1/1).
 
 **`ChessDataset`** — ładuje parquet, w `__getitem__` robi `encode(Board(fen))`.
-Transformacja targetu (`tanh`/`clip`) jest częścią konfiguracji treningu, nie danych.
+Etykiety pozostają w `cp` z perspektywy białych; opcjonalne `tanh`/`clip` stosuje
+wyłącznie pętla treningowa przy liczeniu straty (§4.5).
 
 ### 4.3 `models/`
 
@@ -165,13 +174,14 @@ class Agent:
 
 
 class Player:
-    def score(self, boards: list[chess.Board]) -> torch.Tensor: ...
+    def score(self, boards: list[chess.Board]) -> torch.Tensor: ...  # (B,), cp, white POV
     def choose_move(self, board, depth, root_moves=None, rng=None) -> chess.Move: ...
 ```
 
-- `depth == 1`: ocena pozycji po każdym ruchu, wybór max = „bez minimaxa”
-  (odpowiednik obecnego `_score_moves`).
+- `depth == 1`: ocena pozycji po każdym legalnym ruchu (odpowiednik obecnego
+  `_score_moves`).
 - `depth >= 2`: alpha-beta z batchingiem i terminalami (`±1e6`, perspektywa białych).
+- Na każdej głębokości białe maksymalizują ocenę, a czarne ją minimalizują.
 - Ten sam `Player` obsługuje arenę i silnik Lichessa.
 
 ### 4.5 `train.py`
@@ -182,8 +192,12 @@ lichessbot train --config configs/cnn_shallow.yaml [--resume RUN_ID]
 
 - parametry z YAML: model, dataset, target, batch, lr, epochs, seed, device,
   checkpoint_every,
+- jeśli konfiguracja przewiduje `tanh` lub `clip`, tę samą transformację stosuje
+  się do predykcji i etykiet przy liczeniu `train_loss` i `val_loss`;
+  `ValueNet.forward()` nadal zwraca `cp` z perspektywy białych,
 - MLflow params: config, `encoding_version`, hash datasetu, `git_commit`, hash `uv.lock`,
-- metryki: `train_loss`, `val_loss`, `val_mae_cp`, `sign_accuracy`,
+- metryki: `train_loss`, `val_loss`, `val_mae_cp`, `sign_accuracy`;
+  `val_mae_cp` liczone przed transformacją,
 - artefakty: `config.yaml`, wykres loss,
 - checkpoint co N epok (`last.pt`: model + optimizer + scheduler + epoch + RNG),
   `--resume` kontynuuje po wywłaszczeniu na klastrze,
@@ -195,14 +209,17 @@ lichessbot train --config configs/cnn_shallow.yaml [--resume RUN_ID]
 lichessbot arena --a model=@champion,depth=1 --b model=@challenger,depth=3 --pairs 100
 ```
 
-- `Agent` A vs `Agent` B; model rozwiązywany z aliasu / run id / `deploy/`,
+- `Agent` A vs `Agent` B; przed rozpoczęciem meczu arena rozwiązuje aliasy na
+  konkretne wersje w rejestrze. Nadal można porównywać modele wskazane przez
+  run id lub `deploy/`; do promocji obaj agenci muszą mieć wersje w rejestrze,
 - stały zestaw otwarć, każda para grana dwa razy z zamianą kolorów,
 - partia w python-chess, reguły remisu, `max_plies` → adjudykacja jako remis,
-- statystyki: W/L/D, score, ΔElo, Wilson CI, wynik po kolorach,
-- MLflow: parent run `kind=arena`, parametry obu agentów, metryki, PGN-y,
+- statystyki: W/L/D, score, ΔElo, przedział ufności liczony na parach, wynik po kolorach,
+- MLflow: parent run `kind=arena`, identyfikatory modeli (w tym wersje w rejestrze),
+  głębokości obu agentów, metryki, wyniki poszczególnych par i PGN-y,
 - `--workers K` (multiprocessing),
-- `promote`: próg `min_pairs` + `min_score` → alias `@champion` na wersję challengera
-  i tag `deployed_depth`.
+- `promote --arena-run RUN_ID` korzysta z zapisanego wyniku meczu i stosuje reguły
+  z §7.
 
 ### 4.7 `export.py` / `engine.py`
 
@@ -253,7 +270,8 @@ mlflow server --host 0.0.0.0 --port 5000 \
 ### Rejestr
 
 - model: `chess-value`,
-- aliasy: `@challenger` (po treningu), `@champion` (po wygranej arenie),
+- aliasy: `@challenger` (po treningu), `@champion` (po jawnej inicjalizacji
+  lub promocji na podstawie runu areny),
 - tag `deployed_depth` opisuje, z jaką głębokością searcha champion jest wdrożony,
 - brak hardkodowanych `models:/.../2`.
 
@@ -264,8 +282,21 @@ mlflow server --host 0.0.0.0 --port 5000 \
 - Porównujemy **agentów** `(model_ref, depth)`, nie same sieci. Dzięki temu można
   zagrać ten sam model z minimaxem i bez (`depth=1` vs `depth=3`).
 - Sprawiedliwość: stałe otwarcia, zamiana kolorów, ten sam seed, stała głębokość.
-- Wynik: score + ΔElo + Wilson CI; promocja tylko przy spełnieniu progu.
-- PGN-y i statystyki trafiają do MLflow jako artefakty runu.
+- Score kandydata to `(wygrane + 0,5 × remisy) / partie`. Przedział ufności
+  dla score liczymy bootstrapem całych par otwarć: obie partie z zamianą kolorów
+  pozostają razem. Poziom ufności jest parametrem `arena.yaml`.
+- PGN-y i statystyki trafiają do MLflow jako artefakty runu. Promocja wymaga
+  co najmniej `min_pairs` ukończonych par, score co najmniej `min_score` oraz
+  dolnej granicy przedziału ufności powyżej 50%.
+- `promote` sprawdza, czy wersja i głębokość championa z runu odpowiadają aktualnemu
+  `@champion` i `deployed_depth`. Jeśli się zmieniły, potrzebny jest nowy mecz.
+  Promocja ustawia alias na zapisaną wersję kandydata i zapisuje przetestowaną
+  głębokość w `deployed_depth`. Aktualny alias `@challenger` nie wpływa na wybór
+  wersji do promocji.
+- Pierwszego championa ustawia się jawnie przez
+  `promote --bootstrap-version VERSION --depth DEPTH`, tylko gdy `@champion`
+  jeszcze nie istnieje. Wybrana wersja i głębokość tworzą punkt odniesienia
+  dla kolejnych meczów.
 
 ---
 
@@ -277,8 +308,8 @@ mlflow server --host 0.0.0.0 --port 5000 \
 
 1. `git clone` + `git checkout <commit>`,
 2. `uv sync --frozen`,
-3. `kagglehub download` do `data/raw/`,
-4. `uv run lichessbot transform ...`,
+3. pobranie przez `kagglehub` wersji wskazanej w `configs/evaluations.yaml` do `data/raw/`,
+4. `uv run lichessbot transform --source evaluations --source-config configs/evaluations.yaml ...`,
 5. `uv run lichessbot train --config ... [--resume ...]`.
 
 - Wymagane env: `MLFLOW_TRACKING_URI`, `KAGGLE_USERNAME`, `KAGGLE_KEY`,
@@ -304,7 +335,7 @@ mlflow server --host 0.0.0.0 --port 5000 \
 | `lichessbot transform` | CSV/parquet → `dataset.parquet` + `dataset_info.json` |
 | `lichessbot train` | trening wg YAML, MLflow, rejestracja `@challenger` |
 | `lichessbot arena` | mecz dwóch agentów, statystyki, PGN-y |
-| `lichessbot promote` | ustawienie `@champion` po meczu |
+| `lichessbot promote` | ustawienie pierwszego `@champion` lub promocja wskazanej wersji na podstawie runu areny |
 | `lichessbot export` | `@champion` → `deploy/model.pt` + `config.json` |
 | `lichessbot fetch` | pobranie modelu z rejestru (opcjonalnie) |
 
@@ -315,10 +346,12 @@ mlflow server --host 0.0.0.0 --port 5000 \
 - `pytest` z pokryciem `--cov src` (próg 99% z szablonu),
 - testy parametryzowane po `MODELS`: kształt wyjścia, brak NaN,
 - test zgodności `planes_v1` z obecnym `board_to_planes` na 100 FEN-ach,
-- test parsera ocen (cp, mate, jednostki, odrzucenia),
-- test semantyki `depth=1` vs `depth>=2` na prostych pozycjach,
+- test parsera ocen (cp, mate, jednostki, perspektywa, odrzucenia),
+- test semantyki `depth=1` vs `depth>=2` dla obu stron na prostych pozycjach,
 - smoke treningu na ~100 syntetycznych pozycjach (marker `slow`),
 - smoke areny: dwa losowe modele, 2 partie,
+- test promocji: inicjalizacja pierwszego championa, progi, przesunięcie
+  `@challenger` po meczu i odrzucenie wyniku po zmianie championa,
 - CI: Python 3.13, `UV_TORCH_BACKEND=cpu uv sync --group dev`, `ruff`, `flake8`,
   `mypy`, `pytest -m "not slow"`.
 
@@ -333,7 +366,7 @@ mlflow server --host 0.0.0.0 --port 5000 \
 | 2 | `models/` + rejestr + transformer + testy kształtów | testy po `MODELS` zielone |
 | 3 | `data.py`: transform + dataset + parser ocen | `dataset.parquet` + sensowny `dataset_info.json` |
 | 4 | `train.py`: pętla + MLflow + checkpoint/resume | lokalny run, model jako `@challenger` |
-| 5 | `search.py` + `arena.py` + promocja | mecz champion/challenger, PGN-y w MLflow |
+| 5 | `search.py` + `arena.py` + promocja | inicjalizacja championa, mecz z zapisanymi wersjami i PGN-ami, promocja na podstawie runu |
 | 6 | `export.py` + `engine.py` + Docker | bot gra partię na Lichessie |
 | 7 (opc.) | `--source games`, cache encodingów, SPRT | — |
 
@@ -348,9 +381,10 @@ na 100 parach → promocja → export → bot online.
    Dlatego pakiet może wymagać `>=3.11`, mimo że dev/train działa na 3.13.
    Alternatywa: własny obraz z `python:3.13-slim` i pinem wersji lichess-bot.
 2. **POV oceny** — zawsze cp z perspektywy białych; terminale `±1e6` dla białych.
-   Zamiana kolorów w arenie weryfikuje spójność.
+   Testy sprawdzają wybór ruchu dla obu stron.
 3. **Train/serve skew** — tylko `encoding.py`; zakaz kopiowania logiki kodowania.
-4. **Jednostka eval** — autodetekcja cp/pionki i clamp mate; zapis w metadanych.
+4. **Format ocen źródłowych** — przed przypięciem wersji zweryfikować jednostkę
+   i perspektywę. Obie są jawne w konfiguracji źródła i metadanych.
 5. **Wydajność** — FEN → tensor na CPU może ograniczać GPU; `num_workers`,
    `pin_memory`; opcjonalny cache planes w fazie 7.
 6. **Powtórki otwarć** — zawsze para z zamianą kolorów, inaczej wynik obciążony.
@@ -381,6 +415,7 @@ na 100 parach → promocja → export → bot online.
 
 1. Docelowy obraz bota: pozostać na base image lichess-bot (i `requires-python >=3.11`)
    czy przejść na własny `python:3.13-slim`?
-2. Dokładny slug datasetu Kaggle dla ocen i ewentualnie dla partii (`moves_uci`).
-3. Domyślne progi promocji (liczba par, minimalny score).
+2. Dokładny slug, wersja, jednostka i perspektywa ocen do uzupełnienia w
+   `configs/evaluations.yaml`; ewentualnie osobny dataset dla partii (`moves_uci`).
+3. Domyślne wartości `min_pairs`, `min_score` i poziomu ufności oraz wybór pierwszego championa.
 4. Szczegóły tokenizacji transformera (embeddingi vs one-hot, dodatkowe tokeny).
