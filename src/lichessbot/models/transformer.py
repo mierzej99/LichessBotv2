@@ -1,8 +1,5 @@
 """
-Transformer value network.
-
-Input encoding: ``tokens_v1`` (64 board tokens plus a side-to-move token).
-Output: white-perspective centipawn evaluation with shape ``(batch,)``.
+Planned transformer policy network.
 
 Skeleton only - implementation lands in phase 2. See ``techspec.md``.
 """

@@ -1,8 +1,0 @@
-# Kaggle evaluation source shared by the cluster bootstrap and transform.
-# Fill in all fields after verifying the source in phase 3 (see techspec.md).
-kaggle:
-  slug: null  # owner/dataset
-  version: null  # Exact Kaggle dataset version.
-evaluation:
-  unit: null  # cp or pawns
-  perspective: null  # white, black, or side_to_move

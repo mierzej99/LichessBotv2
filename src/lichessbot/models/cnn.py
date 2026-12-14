@@ -1,8 +1,33 @@
-"""
-CNN value networks (``cnn``, ``cnn_shallow``, ``cnn_deep``).
+"""Shallow convolutional policy network."""
 
-Input encoding: ``planes_v1`` (18 x 8 x 8). Output: white-perspective
-centipawn evaluation with shape ``(batch,)``.
+import torch
+from torch import nn
 
-Skeleton only - implementation lands in phase 2. See ``techspec.md``.
-"""
+from lichessbot.moves import MOVE_COUNT
+
+
+class ChessPolicyCNNShallow(nn.Module):
+    """Predict next-move logits over the shared move vocabulary."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Conv2d(18, 32, kernel_size=3, padding=1),
+            nn.ReLU(),
+            nn.Conv2d(32, 32, kernel_size=3, padding=1),
+            nn.ReLU(),
+            nn.Flatten(),
+            nn.Linear(32 * 8 * 8, 64),
+            nn.ReLU(),
+            nn.Linear(64, MOVE_COUNT),
+        )
+
+    def forward(self, boards: torch.Tensor) -> torch.Tensor:
+        """
+        Predict unmasked move logits.
+
+        :param boards: float32 tensor with shape (batch, 18, 8, 8)
+        :return: tensor with shape (batch, MOVE_COUNT)
+        """
+        logits: torch.Tensor = self.layers(boards)
+        return logits

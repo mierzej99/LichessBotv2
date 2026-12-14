@@ -1,25 +1,52 @@
+import argparse
 import sys
-
-from loguru import logger
-
-from lichessbot._run import run
-from lichessbot._settings import Settings
+from collections.abc import Sequence
+from contextlib import redirect_stdout
+from pathlib import Path
 
 
-def main() -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     """
-    Run the application.
+    Dispatch the dataset and training commands.
 
-    :return: return code
+    :param argv: command-line arguments, defaulting to sys.argv
+    :return: process exit code
     """
-    settings = Settings()  # Load settings and configure logger
+    parser = argparse.ArgumentParser(prog='lichessbot', description='Train neural chess models.')
+    commands = parser.add_subparsers(dest='command')
+    prepare = commands.add_parser('transform', help='Build a training dataset from raw games')
+    prepare.add_argument('--source', choices=['games'], default='games')
+    prepare.add_argument('--input', type=Path)
+    prepare.add_argument('--out', type=Path, required=True)
+    prepare.add_argument('--max-games', type=int)
+    fit = commands.add_parser('train', help='Train a network and register it in MLflow')
+    fit.add_argument('--config', type=Path, default=Path('configs/cnn_shallow.yaml'))
+    fit.add_argument('--resume', metavar='RUN_ID')
 
+    args = parser.parse_args(argv)
     try:
-        run(settings)
-    except Exception:  # noqa: BLE001
-        logger.exception('Uncaught exception')
-        return 1
+        if args.command == 'transform':
+            from lichessbot.games import GamesConfig, transform_games  # noqa: PLC0415 - load on demand
 
+            options = {
+                'raw': args.input,
+                'max_games': args.max_games,
+            }
+            overrides = {key: value for key, value in options.items() if value is not None}
+            config = GamesConfig.model_validate(overrides)
+            sys.stdout.write(f'{transform_games(config, args.out / "games")}\n')
+        elif args.command == 'train':
+            from lichessbot.train import train  # noqa: PLC0415 - only load MLflow for training
+
+            # MLflow can print tracking URLs; keep stdout usable as the resume ID.
+            with redirect_stdout(sys.stderr):
+                run_id = train(args.config, args.resume)
+            sys.stdout.write(f'{run_id}\n')
+        else:
+            parser.print_help()
+    except (OSError, ValueError, RuntimeError) as error:
+        sys.stderr.write(f'lichessbot: {error}\n')
+        return 1
     return 0
 
 

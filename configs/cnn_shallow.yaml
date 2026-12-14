@@ -1,14 +1,16 @@
-# Training configuration: shallow CNN baseline.
-# Skeleton only - values will be finalized in phase 4. See techspec.md.
-#
-# model: cnn_shallow
-# dataset: data/processed/dataset.parquet
-# target:
-#   kind: tanh
-#   scale: 1000
-# batch_size: 1024
-# lr: 0.001
-# epochs: 50
-# seed: 42
-# device: auto
-# checkpoint_every: 5
+# Training configuration: predict the next played move.
+model: policy_cnn_shallow
+dataset: data/processed/games
+games:
+  raw: data/raw/chess_games.parquet
+  # max_games: 5000  # Optional smoke run; omit for all games.
+batch_size: 2560
+lr: 0.001
+lr_gamma: 0.98
+epochs: 1
+seed: 42
+device: auto
+num_workers: 2
+checkpoint_every: 1
+checkpoint_every_batches: 50000
+checkpoint_eval_batches: 16

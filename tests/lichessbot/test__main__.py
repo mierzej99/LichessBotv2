@@ -1,71 +1,31 @@
-from unittest.mock import ANY, call, MagicMock
-
-import pytest
-from loguru import logger
-from pytest_mock import MockerFixture
+import sys
+from pathlib import Path
 
 from lichessbot.__main__ import main
 
 
-_TESTED_MODULE = main.__module__
+def test_help_without_a_command(capsys):
+    assert main([]) == 0
+    assert 'transform' in capsys.readouterr().out
 
 
-@pytest.fixture
-def settings_mock(mocker: MockerFixture) -> MagicMock:
-    return mocker.patch(_TESTED_MODULE + '.Settings')
+def test_train_dispatch(mocker, capsys):
+    def fake_train(_config: Path, _resume: str) -> str:
+        sys.stdout.write('MLflow tracking URL\n')
+        return 'run-id'
+
+    train = mocker.patch('lichessbot.train.train', side_effect=fake_train)
+
+    assert main(['train', '--resume', 'old-run']) == 0
+
+    train.assert_called_once_with(Path('configs/cnn_shallow.yaml'), 'old-run')
+    captured = capsys.readouterr()
+    assert captured.out == 'run-id\n'
+    assert captured.err == 'MLflow tracking URL\n'
 
 
-@pytest.fixture
-def run_mock(mocker: MockerFixture) -> MagicMock:
-    return mocker.patch(_TESTED_MODULE + '.run')
+def test_transform_error(mocker, capsys):
+    mocker.patch('lichessbot.games.transform_games', side_effect=ValueError('bad input'))
 
-
-def test_main_loads_settings(mocker: MockerFixture):
-    mock = MagicMock()
-    for function_name in ('Settings', 'run'):
-        mock.attach_mock(
-            mocker.patch(_TESTED_MODULE + f'.{function_name}'),
-            function_name,
-        )
-
-    main()
-
-    assert mock.mock_calls == [
-        call.Settings(),
-        call.run(ANY),
-    ]
-
-
-@pytest.mark.parametrize(
-    ['run_exception', 'expected_code'],
-    [
-        (None, 0),
-        (ValueError, 1),
-    ],
-)
-@pytest.mark.usefixtures('settings_mock')
-def test_main_return_code(
-    run_mock: MagicMock,
-    run_exception: Exception | None,
-    expected_code: int,
-):
-    run_mock.side_effect = run_exception
-
-    assert main() == expected_code
-
-
-@pytest.mark.usefixtures('settings_mock')
-def test_main_logs_exception(run_mock: MagicMock):
-    run_exception = ValueError('OH NO! SOMETHING WENT WRONG!')
-    run_mock.side_effect = run_exception
-    log_messages = []
-
-    def custom_sink(message):
-        log_messages.append(message)
-
-    logger.remove()
-    logger.add(custom_sink, format='{message}')
-
-    main()
-
-    assert str(run_exception) in ''.join(log_messages)
+    assert main(['transform', '--input', 'bad.parquet', '--out', 'data']) == 1
+    assert 'bad input' in capsys.readouterr().err
