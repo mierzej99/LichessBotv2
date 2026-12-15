@@ -22,6 +22,7 @@ from mlflow.models import infer_signature
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, PositiveFloat, PositiveInt
 from torch.nn.functional import cross_entropy
 from torch.utils.data import DataLoader
+from tqdm import tqdm  # type: ignore[import-untyped]
 
 from lichessbot.encoding import ENCODING_VERSION, planes_v1
 from lichessbot.games import file_sha256, GamesConfig, PolicyBatch, PolicyDataset, transform_games
@@ -132,14 +133,32 @@ class _Training:
         for current in range(epoch + 1, config.epochs + 1):
             save_at_end = current % config.checkpoint_every == 0 or current == config.epochs
             train_data.set_order(config.seed + current, progress.batches)
-            metrics = self.epoch(
+            description = f'Epoch {current}/{config.epochs}'
+            with tqdm(
                 train_loader,
-                training=True,
-                progress=progress,
-                checkpoint=partial(save_checkpoint, current - 1, skip_last=save_at_end),
-            )
+                total=batches_per_epoch,
+                initial=progress.batches,
+                desc=f'{description} train',
+                unit='batch',
+                disable=None,
+                leave=False,
+            ) as batches:
+                metrics = self.epoch(
+                    batches,
+                    training=True,
+                    progress=progress,
+                    checkpoint=partial(save_checkpoint, current - 1, skip_last=save_at_end),
+                )
             progress = _NO_PROGRESS
-            metrics.update(self.epoch(val_loader, training=False))
+            with tqdm(
+                val_loader,
+                total=len(val_data),
+                desc=f'{description} val',
+                unit='batch',
+                disable=None,
+                leave=False,
+            ) as batches:
+                metrics.update(self.epoch(batches, training=False))
             self.scheduler.step()
             mlflow.log_metrics(metrics, step=current, synchronous=True)
             logger.info('Epoch {}/{}: {}', current, config.epochs, metrics)

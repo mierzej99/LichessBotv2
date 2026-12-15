@@ -35,9 +35,9 @@ class ChessPolicyResNetSmall(nn.Module):
             _ResidualBlock(channels),
             _ResidualBlock(channels),
             nn.Flatten(),
-            nn.Linear(channels * 8 * 8, 64),
+            nn.Linear(channels * 8 * 8, 128),
             nn.ReLU(),
-            nn.Linear(64, MOVE_COUNT),
+            nn.Linear(128, MOVE_COUNT),
         )
 
     def forward(self, boards: torch.Tensor) -> torch.Tensor:
