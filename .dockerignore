@@ -1,0 +1,9 @@
+**
+!Dockerfile
+!docker/
+!docker/config.yml
+!docker/homemade.py
+!src/
+!src/lichessbot/
+!src/lichessbot/**
+**/__pycache__/

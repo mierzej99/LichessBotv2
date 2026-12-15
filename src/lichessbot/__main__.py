@@ -7,7 +7,7 @@ from pathlib import Path
 
 def main(argv: Sequence[str] | None = None) -> int:
     """
-    Dispatch the dataset and training commands.
+    Dispatch the dataset, training and export commands.
 
     :param argv: command-line arguments, defaulting to sys.argv
     :return: process exit code
@@ -22,6 +22,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     fit = commands.add_parser('train', help='Train a network and register it in MLflow')
     fit.add_argument('--config', type=Path, default=Path('configs/cnn_shallow.yaml'))
     fit.add_argument('--resume', metavar='RUN_ID')
+    deploy = commands.add_parser('export', help='Export the latest saved checkpoint from an MLflow run')
+    deploy.add_argument('--run', required=True, metavar='RUN_ID')
+    deploy.add_argument('--out', type=Path, default=Path('deploy'))
 
     args = parser.parse_args(argv)
     try:
@@ -42,6 +45,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             with redirect_stdout(sys.stderr):
                 run_id = train(args.config, args.resume)
             sys.stdout.write(f'{run_id}\n')
+        elif args.command == 'export':
+            from lichessbot.export import export_checkpoint  # noqa: PLC0415 - load on demand
+
+            sys.stdout.write(f'{export_checkpoint(args.run, args.out)}\n')
         else:
             parser.print_help()
     except (OSError, ValueError, RuntimeError) as error:

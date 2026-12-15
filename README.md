@@ -59,6 +59,27 @@ run, increase `epochs` in the YAML before resuming.
 To test the pipeline without the download, run
 `uv run pytest --no-cov tests/lichessbot/test_games.py`.
 
+To start a new run with the small ResNet on the same prepared dataset:
+
+```bash
+uv run lichessbot train --config configs/resnet_small.yaml
+```
+
+The existing CNN checkpoints can still be resumed with `configs/cnn_shallow.yaml`.
+
+## Play on Lichess in Docker
+
+Export the latest saved checkpoint of a run (including unfinished runs), then
+mount the export into the container. Use an existing Lichess BOT account and
+provide its `bot:play` token in the `LICHESS_BOT_TOKEN` environment variable.
+The bot accepts casual standard chess challenges.
+
+```bash
+uv run lichessbot export --run RUN_ID
+docker build -t lichessbot-v2 .
+docker run --rm -e LICHESS_BOT_TOKEN -v "$PWD/deploy:/lichess-bot/deploy:ro" lichessbot-v2
+```
+
 ## Additional documentation
 
 [Development documentation](README-DEV.md)

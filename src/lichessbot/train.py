@@ -10,7 +10,6 @@ from dataclasses import asdict, dataclass
 from functools import partial
 from itertools import islice
 from pathlib import Path
-from typing import Literal
 
 import chess
 import mlflow
@@ -26,7 +25,7 @@ from torch.utils.data import DataLoader
 
 from lichessbot.encoding import ENCODING_VERSION, planes_v1
 from lichessbot.games import file_sha256, GamesConfig, PolicyBatch, PolicyDataset, transform_games
-from lichessbot.models.cnn import ChessPolicyCNNShallow
+from lichessbot.models import build_policy_model, PolicyModelName
 from lichessbot.moves import MOVE_ENCODING_VERSION
 
 
@@ -40,7 +39,7 @@ _RESUME_FIELDS = {'model', 'batch_size', 'lr', 'lr_gamma', 'seed', 'checkpoint_e
 class _TrainConfig(BaseModel):
     model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
 
-    model: Literal['policy_cnn_shallow'] = 'policy_cnn_shallow'
+    model: PolicyModelName = 'policy_cnn_shallow'
     dataset: Path
     games: GamesConfig = Field(default_factory=GamesConfig)
     batch_size: PositiveInt = 128
@@ -84,7 +83,7 @@ class _Training:
             transform_games(config.games, config.dataset)
 
         torch.manual_seed(config.seed)
-        self.model = ChessPolicyCNNShallow().to(self.device)
+        self.model = build_policy_model(config.model).to(self.device)
         self.optimizer = torch.optim.AdamW(self.model.parameters(), lr=config.lr)
         self.scheduler = torch.optim.lr_scheduler.StepLR(self.optimizer, step_size=1, gamma=config.lr_gamma)
         self.signature: dict[str, object] = {

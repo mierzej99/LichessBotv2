@@ -1,0 +1,17 @@
+token: "set via LICHESS_BOT_TOKEN"
+url: "https://lichess.org/"
+engine:
+  dir: "."
+  name: "CNNEngine"
+  protocol: "homemade"
+  ponder: false
+challenge:
+  concurrency: 2
+  variants: ["standard"]
+  modes: ["casual", "rated"]
+  accept_bot: true
+  time_controls: ["bullet", "blitz", "rapid", "classical"]
+online_moves:
+    lichess_opening_explorer:
+      enabled: true
+      source: masters
