@@ -1,0 +1,13 @@
+# Six-block transformer with the same training settings as transformer.yaml.
+model: policy_transformer_deep
+dataset: data/processed/games
+games:
+  raw: data/raw/chess_games.parquet
+batch_size: 2560
+lr: 0.0003
+epochs: 2
+seed: 42
+device: auto
+num_workers: 15
+checkpoint_every_batches: 50000
+checkpoint_eval_batches: 16

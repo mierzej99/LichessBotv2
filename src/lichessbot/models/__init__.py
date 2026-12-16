@@ -6,13 +6,21 @@ from torch import nn
 
 from lichessbot.models.cnn import ChessPolicyCNNShallow
 from lichessbot.models.resnet import ChessPolicyResNetSmall
+from lichessbot.models.transformer import ChessPolicyTransformerDeep, ChessPolicyTransformerSmall
 
 
-type PolicyModelName = Literal['policy_cnn_shallow', 'policy_resnet_small']
+type PolicyModelName = Literal[
+    'policy_cnn_shallow',
+    'policy_resnet_small',
+    'policy_transformer_small',
+    'policy_transformer_deep',
+]
 
 _MODELS: dict[str, type[nn.Module]] = {
     'policy_cnn_shallow': ChessPolicyCNNShallow,
     'policy_resnet_small': ChessPolicyResNetSmall,
+    'policy_transformer_small': ChessPolicyTransformerSmall,
+    'policy_transformer_deep': ChessPolicyTransformerDeep,
 }
 
 

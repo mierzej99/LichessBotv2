@@ -59,11 +59,15 @@ run, increase `epochs` in the YAML before resuming.
 To test the pipeline without the download, run
 `uv run pytest --no-cov tests/lichessbot/test_games.py`.
 
-To start a new run with the small ResNet on the same prepared dataset:
+To start a new run with the small ResNet or a transformer on the same prepared dataset:
 
 ```bash
 uv run lichessbot train --config configs/resnet_small.yaml
+uv run lichessbot train --config configs/transformer.yaml
+uv run lichessbot train --config configs/transformer_deep.yaml
 ```
+
+The transformer presets use three and six encoder blocks, respectively.
 
 The existing CNN checkpoints can still be resumed with `configs/cnn_shallow.yaml`.
 
