@@ -14,6 +14,7 @@ import torch
 
 from lichessbot import games
 from lichessbot.__main__ import main
+from lichessbot.engine import choose_move, load_model
 from lichessbot.moves import legal_move_mask, MOVE_COUNT, move_index
 from lichessbot.train import _EpochProgress, _Training
 
@@ -136,6 +137,17 @@ def test_mask_distinguishes_promotions_and_zeroes_illegal_probabilities():
     assert torch.isclose(probabilities.sum(), torch.tensor(1.0))
 
 
+def _check_deployment(run_id: str, expected: torch.Tensor, directory: Path) -> None:
+    assert main(['export', '--run', run_id, '--out', str(directory)]) == 0
+    deployed = load_model(directory)
+    torch.testing.assert_close(deployed(torch.zeros((3, 18, 8, 8))), expected)
+    board = chess.Board()
+    move = choose_move(deployed, board)
+    assert move is not None
+    assert move in board.legal_moves
+    assert choose_move(deployed, board, [chess.Move.from_uci('e2e5')]) is None
+
+
 @pytest.mark.filterwarnings(
     'ignore:The ``noload`` loader strategy is deprecated:sqlalchemy.exc.SADeprecationWarning',
 )
@@ -189,7 +201,9 @@ def test_policy_trains_resumes_and_reuses_prepared_data(tmp_path, monkeypatch, c
         assert not raw.exists()
         assert client.get_model_version_by_alias('chess-policy', 'challenger').run_id == run_id
         model = mlflow.pytorch.load_model('models:/chess-policy@challenger')
-        assert model(torch.zeros((3, 18, 8, 8))).shape == (3, MOVE_COUNT)
+        scores = model(torch.zeros((3, 18, 8, 8)))
+        assert scores.shape == (3, MOVE_COUNT)
+        _check_deployment(run_id, scores, tmp_path / 'deploy')
         assert main([*args, '--resume', run_id]) == 0
         capsys.readouterr()
 

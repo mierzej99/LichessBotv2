@@ -1,6 +1,6 @@
 [project]
 name = "lichessbot"
-dynamic = ["version"]
+version = "0.0.0"
 description = "Chess move prediction with PyTorch and MLflow"
 authors = [{ name = "KRunchPL", email = "krunchfrompoland@gmail.com" }]
 license = "Apache-2.0"
@@ -12,7 +12,6 @@ dependencies = [
     "mlflow>=3.18,<4",
     "pyarrow>=20,<30",
     "pydantic>=2.13.5,<3.0.0",
-    "pydantic-settings>=2.15.0,<3.0.0",
     "pyyaml>=6,<7",
     "torch>=2.10,<3",
     "tqdm>=4.67,<5",
@@ -21,9 +20,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "deptry",
-    "flake8",
     "mypy",
-    "pydoclint",
     "pytest",
     "pytest-cov",
     "pytest-mock",
@@ -45,15 +42,71 @@ known_first_party = ["lichessbot"]
 [tool.hatch.build.targets.wheel]
 packages = ["src/lichessbot"]
 
-[tool.hatch.version]
-scheme = "semver"
-path = "version.txt"
-pattern = "(?P<version>.*)"
-
 [build-system]
-requires = ["hatchling", "hatch-semver"]
+requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.uv]
 system-certs = true
 add-bounds = "major"
+
+[tool.ruff]
+line-length = 110
+output-format = "concise"
+
+[tool.ruff.format]
+quote-style = "single"
+line-ending = "lf"
+docstring-code-format = true
+preview = true
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    "B005", "COM812", "CPY001", "D100", "D104", "D105", "D107", "D200",
+    "D203", "D212", "PYI041", "RUF012", "S101", "TC001", "TC002", "TC003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"!tests/*" = ["PT"]
+"tests/*" = ["SLF001", "FBT001", "PLR0913", "PLR0917", "RUF018"]
+"tests/**/test_*" = ["ANN", "D101", "D102", "D103", "B011", "PLR2004"]
+
+[tool.ruff.lint.flake8-import-conventions]
+banned-from = ["yaml", "json", "tomllib"]
+
+[tool.ruff.lint.flake8-pytest-style]
+parametrize-names-type = "list"
+
+[tool.ruff.lint.flake8-quotes]
+inline-quotes = "single"
+
+[tool.ruff.lint.isort]
+combine-as-imports = true
+lines-after-imports = 2
+order-by-type = false
+
+[tool.ruff.lint.pycodestyle]
+max-doc-length = 110
+
+[tool.mypy]
+files = ["src", "tests"]
+strict = true
+warn_unreachable = true
+warn_incomplete_stub = true
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = [
+    "--cov=src", "--cov-report=html:coverage-report", "--cov-report=term:skip-covered",
+    "--cov-fail-under=99", "--no-cov-on-fail", "--strict-markers",
+]
+filterwarnings = ["error", "ignore::ImportWarning"]
+
+[tool.coverage.report]
+exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "return NotImplemented"]

@@ -57,13 +57,8 @@ LichessBotv2/
 │   └── processed/games/            # dataset do przewidywania ruchu
 ├── deploy/                         # gitignore; wyeksportowany champion
 ├── mlruns/  mlflow.db              # gitignore; lokalny backend MLflow
-├── scripts/
-│   └── cluster_train.sh            # bootstrap jednorazowego boxa GPU
 ├── src/lichessbot/
 │   ├── __main__.py                 # dispatch CLI
-│   ├── _settings.py                # pydantic-settings (env, ścieżki)
-│   ├── _run.py                     # tymczasowy bootstrap z szablonu
-│   ├── _logger_configurator.py     # loguru (z szablonu)
 │   ├── encoding.py                 # planes_v1
 │   ├── games.py                    # pobieranie, transformacja i strumieniowy PolicyDataset
 │   ├── moves.py                    # słownik i maska legalnych ruchów
@@ -80,8 +75,7 @@ LichessBotv2/
     └── lichessbot/                 # testy jednostkowe i smoke
 ```
 
-`__main__.py` obsługuje `transform` i `train`. `_run.py` to pozostałość szablonu;
-CLI już z niego nie korzysta.
+`__main__.py` obsługuje `transform`, `train` i `export`.
 
 ---
 
@@ -259,15 +253,12 @@ mlflow server --host 0.0.0.0 --port 5000 \
 
 ### Klaster (bez S3)
 
-`scripts/cluster_train.sh`:
-
 1. `git clone` + `git checkout <commit>`,
-2. `uv sync --frozen`,
+2. `uv sync --locked --python 3.13`,
 3. `uv run lichessbot train --config ... [--resume ...]`; w trybie policy
    pobranie i transformacja następują w razie braku przetworzonych danych.
 
-- Wymagane env: `MLFLOW_TRACKING_URI`, `REPO`, `COMMIT`, `CONFIG`,
-  opcjonalnie `RESUME`.
+- Na tymczasowym węźle ustaw `MLFLOW_TRACKING_URI` na trwały serwer.
 - Wyniki lecą od razu do MLflow; po zakończeniu box można skasować.
 - Przy wielokrotnym treningu warto udostępnić gotowy Parquet, żeby nie pobierać
   całego surowego pliku na każdy nowy klaster.
@@ -297,15 +288,14 @@ mlflow server --host 0.0.0.0 --port 5000 \
 
 ## 10. Testy i CI
 
-- `pytest` z pokryciem `--cov src` (próg 99% z szablonu),
+- `pytest` z pokryciem `--cov src` (próg 99%),
 - test modelu: kształt logitów i brak NaN,
 - test zgodności `planes_v1` z obecnym `board_to_planes` na 100 FEN-ach,
 - test strumieniowego odczytu, maski i wznowienia na syntetycznych partiach,
 - smoke areny: dwa losowe modele, 2 partie,
 - test promocji: inicjalizacja pierwszego championa, progi, przesunięcie
   `@challenger` po meczu i odrzucenie wyniku po zmianie championa,
-- CI: Python 3.13, `UV_TORCH_BACKEND=cpu uv sync --group dev`, `ruff`, `flake8`,
-  `mypy`, `pytest -m "not slow"`.
+- CI: Python 3.13, `uv sync --locked`, `ruff check`, `ruff format --check`, `mypy`, `pytest`.
 
 ---
 
