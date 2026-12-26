@@ -26,7 +26,8 @@ from tqdm import tqdm  # type: ignore[import-untyped]
 
 from lichessbot.encoding import ENCODING_VERSION, planes_v1
 from lichessbot.games import file_sha256, GamesConfig, PolicyBatch, PolicyDataset, transform_games
-from lichessbot.models import build_policy_model, PolicyModelName
+from lichessbot.models import build_model, ModelConfig, saved_model_config
+from lichessbot.models.cnn import CNNConfig
 from lichessbot.moves import MOVE_ENCODING_VERSION
 
 
@@ -40,7 +41,7 @@ _RESUME_FIELDS = {'model', 'batch_size', 'lr', 'lr_gamma', 'seed', 'checkpoint_e
 class _TrainConfig(BaseModel):
     model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
 
-    model: PolicyModelName = 'policy_cnn_shallow'
+    model: ModelConfig = Field(default_factory=CNNConfig)
     dataset: Path
     games: GamesConfig = Field(default_factory=GamesConfig)
     batch_size: PositiveInt = 128
@@ -84,7 +85,7 @@ class _Training:
             transform_games(config.games, config.dataset)
 
         torch.manual_seed(config.seed)
-        self.model = build_policy_model(config.model).to(self.device)
+        self.model = build_model(config.model).to(self.device)
         self.optimizer = torch.optim.AdamW(self.model.parameters(), lr=config.lr)
         self.scheduler = torch.optim.lr_scheduler.StepLR(self.optimizer, step_size=1, gamma=config.lr_gamma)
         self.signature: dict[str, object] = {
@@ -256,6 +257,7 @@ class _Training:
             key: value for key, value in original_signature.items() if key not in {'target', 'model_kwargs'}
         }
         signature.setdefault('checkpoint_eval_batches', self.config.checkpoint_eval_batches)
+        signature['model'] = saved_model_config(signature['model'], state['model']).model_dump()
         if signature != self.signature:
             msg = 'Resume requires the same dataset contents, encoding and training parameters'
             raise ValueError(msg)
@@ -301,7 +303,7 @@ def _register(client: MlflowClient, training: _Training, run_id: str) -> str:
         input_example=example,
         signature=infer_signature(example.numpy(), logits),
         metadata={
-            'model': training.config.model,
+            'model': training.config.model.model_dump(),
             'encoding': 'planes_v1',
             'encoding_version': ENCODING_VERSION,
             'move_encoding_version': MOVE_ENCODING_VERSION,
@@ -354,6 +356,8 @@ def train(config_path: Path, resume: str | None = None) -> str:
                 mlflow.log_params({
                     **config.model_dump(mode='json'),
                     **training.signature,
+                    'model': config.model.name,
+                    **{f'model.{key}': value for key, value in config.model.model_dump().items()},
                     'git_commit': _git_commit(),
                     'uv_lock_sha256': file_sha256(lock) if lock.is_file() else 'unavailable',
                 })

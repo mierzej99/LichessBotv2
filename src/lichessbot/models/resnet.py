@@ -1,9 +1,21 @@
 """Small residual policy network."""
 
+from typing import Literal
+
 import torch
+from pydantic import BaseModel, PositiveInt
 from torch import nn
 
 from lichessbot.moves import MOVE_COUNT
+
+
+class ResNetConfig(BaseModel, extra='forbid', frozen=True):
+    """Depth and width of the residual policy."""
+
+    name: Literal['resnet'] = 'resnet'
+    blocks: PositiveInt = 3
+    channels: PositiveInt = 32
+    hidden_dim: PositiveInt = 128
 
 
 class _ResidualBlock(nn.Module):
@@ -21,23 +33,21 @@ class _ResidualBlock(nn.Module):
         return torch.relu(boards + self.layers(boards))
 
 
-class ChessPolicyResNetSmall(nn.Module):
-    """Predict next-move logits with three residual blocks."""
+class ResNet(nn.Module):
+    """Predict next-move logits with residual blocks."""
 
-    def __init__(self) -> None:
+    def __init__(self, config: ResNetConfig) -> None:
         super().__init__()
-        channels = 32
+        channels = config.channels
         self.layers = nn.Sequential(
             nn.Conv2d(18, channels, 3, padding=1, bias=False),
             nn.BatchNorm2d(channels),
             nn.ReLU(),
-            _ResidualBlock(channels),
-            _ResidualBlock(channels),
-            _ResidualBlock(channels),
+            *(_ResidualBlock(channels) for _ in range(config.blocks)),
             nn.Flatten(),
-            nn.Linear(channels * 8 * 8, 128),
+            nn.Linear(channels * 8 * 8, config.hidden_dim),
             nn.ReLU(),
-            nn.Linear(128, MOVE_COUNT),
+            nn.Linear(config.hidden_dim, MOVE_COUNT),
         )
 
     def forward(self, boards: torch.Tensor) -> torch.Tensor:

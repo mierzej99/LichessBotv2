@@ -1,5 +1,9 @@
 # Training configuration: predict the next played move with a small ResNet.
-model: policy_resnet_small
+model:
+  name: resnet
+  blocks: 3
+  channels: 32
+  hidden_dim: 128
 dataset: data/processed/games
 games:
   raw: data/raw/chess_games.parquet

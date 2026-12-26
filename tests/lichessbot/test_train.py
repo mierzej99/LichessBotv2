@@ -52,6 +52,7 @@ def test_resume_accepts_old_streaming_checkpoints_and_validates_settings(config,
     training.save(tmp_path, 1, progress, step=10, losses={'checkpoint_train_loss': 1.0})
     path = tmp_path / 'last.pt'
     checkpoint = torch.load(path, weights_only=True)
+    checkpoint['signature']['model'] = 'policy_cnn_shallow'
     del checkpoint['signature']['checkpoint_eval_batches']
     checkpoint['signature'].update(model_kwargs={}, target={'kind': 'identity', 'scale': 1000})
     torch.save(checkpoint, path)

@@ -1,5 +1,8 @@
 # Training configuration: predict the next played move.
-model: policy_cnn_shallow
+model:
+  name: cnn
+  channels: 32
+  hidden_dim: 64
 dataset: data/processed/games
 games:
   raw: data/raw/chess_games.parquet

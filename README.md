@@ -67,15 +67,33 @@ uv run lichessbot train --config configs/transformer.yaml
 uv run lichessbot train --config configs/transformer_deep.yaml
 ```
 
-The transformer presets use three and six encoder blocks, respectively.
+The transformer presets use three and six encoder blocks, respectively. Copy
+a preset and edit `model` to try different dimensions on the same dataset:
 
-The existing CNN checkpoints can still be resumed with `configs/cnn_shallow.yaml`.
+```yaml
+model:
+  name: transformer
+  layers: 6
+  embedding_dim: 128
+  heads: 8
+  feedforward_dim: 256
+  dropout: 0.1
+  hidden_dim: 128
+```
+
+`embedding_dim` must be divisible by `heads`. For `cnn` set `channels` and
+`hidden_dim`; `resnet` also takes `blocks`. Start a new run when changing these
+parameters. MLflow records them as `model.*`, and checkpoints and exports include
+the full architecture. Legacy preset names and deployments are still supported.
+For early ResNet checkpoints with a 64-wide head, set `hidden_dim: 64` to resume.
 
 ## Play on Lichess in Docker
 
 Export the latest saved checkpoint of a run (including unfinished runs), then
 mount the export into the container. Use an existing Lichess BOT account and
 provide its `bot:play` token in the `LICHESS_BOT_TOKEN` environment variable.
+Rebuild the bot image once for the parameterized model format. After that,
+restart the container to load new weights and dimensions from `deploy/`.
 The bot accepts casual standard chess challenges.
 
 ```bash

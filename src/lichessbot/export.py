@@ -9,7 +9,7 @@ import torch
 from mlflow import MlflowClient
 
 from lichessbot.engine import ENCODING_CONFIG
-from lichessbot.models import build_policy_model
+from lichessbot.models import build_model, saved_model_config
 
 
 def export_checkpoint(run_id: str, out: Path) -> Path:
@@ -30,15 +30,15 @@ def export_checkpoint(run_id: str, out: Path) -> Path:
         path = client.download_artifacts(run_id, artifact, download)
         checkpoint = torch.load(path, map_location='cpu', weights_only=True)
     signature = checkpoint['signature']
-    name = signature.get('model')
     encodings_match = all(signature.get(key) == value for key, value in ENCODING_CONFIG.items())
-    if not isinstance(name, str) or not encodings_match:
+    if 'model' not in signature or not encodings_match:
         msg = f'Unsupported model or encoding in checkpoint {artifact}'
         raise ValueError(msg)
 
-    model = build_policy_model(name)
+    architecture = saved_model_config(signature['model'], checkpoint['model'])
+    model = build_model(architecture)
     model.load_state_dict(checkpoint['model'])
-    config = {'model': name, **ENCODING_CONFIG}
+    config = {'model': architecture.model_dump(), **ENCODING_CONFIG}
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as staging:
         directory = Path(staging)

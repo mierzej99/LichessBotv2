@@ -9,7 +9,7 @@ RUN git init && \
 FROM python:3.13-slim
 WORKDIR /lichess-bot
 COPY --from=upstream /opt/ ./
-RUN python -m pip install --no-cache-dir -r requirements.txt && \
+RUN python -m pip install --no-cache-dir -r requirements.txt 'pydantic>=2.13.5,<3' && \
     python -m pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu 'torch==2.15.0+cpu'
 
 COPY src/lichessbot/ /app/lichessbot/

@@ -161,7 +161,7 @@ def test_policy_trains_resumes_and_reuses_prepared_data(tmp_path, monkeypatch, c
     write_games(raw)
     config = tmp_path / 'train.yaml'
     config.write_text(
-        'model: policy_cnn_shallow\ndataset: games\ndevice: cpu\n'
+        'model: {name: cnn, channels: 12, hidden_dim: 24}\ndataset: games\ndevice: cpu\n'
         'batch_size: 256\ncheckpoint_every_batches: 2\ncheckpoint_eval_batches: 1\n'
         'games: {raw: raw.parquet}\n',
         encoding='utf-8',
@@ -192,6 +192,7 @@ def test_policy_trains_resumes_and_reuses_prepared_data(tmp_path, monkeypatch, c
         assert experiment is not None
         interrupted_run = client.search_runs([experiment.experiment_id])[0]
         run_id = interrupted_run.info.run_id
+        assert interrupted_run.data.params['model.channels'] == '12'
         assert interrupted_run.data.tags['training_checkpoint'].endswith('/batch-000000002/last.pt')
         assert interrupted_run.data.metrics.keys() == {'checkpoint_train_loss', 'checkpoint_val_loss'}
 

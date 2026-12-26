@@ -1,38 +1,51 @@
 """Chess policy models."""
 
-from typing import Literal
+from typing import Annotated
 
-from torch import nn
+from pydantic import BeforeValidator, Field, TypeAdapter
+from torch import nn, Tensor
 
-from lichessbot.models.cnn import ChessPolicyCNNShallow
-from lichessbot.models.resnet import ChessPolicyResNetSmall
-from lichessbot.models.transformer import ChessPolicyTransformerDeep, ChessPolicyTransformerSmall
+from lichessbot.models.cnn import CNN, CNNConfig
+from lichessbot.models.resnet import ResNet, ResNetConfig
+from lichessbot.models.transformer import Transformer, TransformerConfig
 
 
-type PolicyModelName = Literal[
-    'policy_cnn_shallow',
-    'policy_resnet_small',
-    'policy_transformer_small',
-    'policy_transformer_deep',
-]
-
-_MODELS: dict[str, type[nn.Module]] = {
-    'policy_cnn_shallow': ChessPolicyCNNShallow,
-    'policy_resnet_small': ChessPolicyResNetSmall,
-    'policy_transformer_small': ChessPolicyTransformerSmall,
-    'policy_transformer_deep': ChessPolicyTransformerDeep,
+_LEGACY = {
+    'policy_cnn_shallow': CNNConfig(),
+    'policy_resnet_small': ResNetConfig(),
+    'policy_transformer_small': TransformerConfig(),
+    'policy_transformer_deep': TransformerConfig(layers=6),
 }
 
 
-def build_policy_model(name: str) -> nn.Module:
-    """
-    Create a policy model by its training and deployment name.
+def _expand_preset(value: object) -> object:
+    return _LEGACY.get(value, value) if isinstance(value, str) else value
 
-    :param name: configured policy name
+
+type ModelConfig = Annotated[
+    CNNConfig | ResNetConfig | TransformerConfig,
+    Field(discriminator='name'),
+    BeforeValidator(_expand_preset),
+]
+_CONFIG: TypeAdapter[ModelConfig] = TypeAdapter(ModelConfig)
+
+
+def saved_model_config(value: object, weights: dict[str, Tensor]) -> ModelConfig:
+    """Read a checkpoint or deployment, including both historical ResNet head widths."""
+    if value == 'policy_resnet_small' and 'layers.9.weight' in weights:
+        return ResNetConfig(hidden_dim=weights['layers.9.weight'].shape[1])
+    return _CONFIG.validate_python(value)
+
+
+def build_model(config: ModelConfig) -> nn.Module:
+    """
+    Create the same architecture for training, export and play.
+
+    :param config: validated architecture parameters
     :return: policy network with freshly initialized weights
     """
-    model = _MODELS.get(name)
-    if model is None:
-        msg = f'Unsupported policy model: {name}'
-        raise ValueError(msg)
-    return model()
+    if isinstance(config, CNNConfig):
+        return CNN(config)
+    if isinstance(config, ResNetConfig):
+        return ResNet(config)
+    return Transformer(config)

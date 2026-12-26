@@ -8,7 +8,7 @@ import torch
 from torch import nn
 
 from lichessbot.encoding import ENCODING_VERSION, planes_v1
-from lichessbot.models import build_policy_model
+from lichessbot.models import build_model, saved_model_config
 from lichessbot.moves import MOVE_ENCODING_VERSION, move_index
 
 
@@ -26,12 +26,13 @@ def load_model(directory: Path) -> nn.Module:
     :return: CPU policy model
     """
     config = json.loads((directory / 'config.json').read_text(encoding='utf-8'))
-    name = config.get('model') if isinstance(config, dict) else None
-    if not isinstance(name, str) or config != {'model': name, **ENCODING_CONFIG}:
+    architecture = config.get('model') if isinstance(config, dict) else None
+    if architecture is None or config != {'model': architecture, **ENCODING_CONFIG}:
         msg = f'Unsupported deployment config in {directory}'
         raise ValueError(msg)
-    model = build_policy_model(name)
-    model.load_state_dict(torch.load(directory / 'model.pt', map_location='cpu', weights_only=True))
+    weights = torch.load(directory / 'model.pt', map_location='cpu', weights_only=True)
+    model = build_model(saved_model_config(architecture, weights))
+    model.load_state_dict(weights)
     return model.eval()
 
 

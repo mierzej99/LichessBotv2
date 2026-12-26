@@ -1,18 +1,40 @@
 """Transformer policy networks with one token per board square."""
 
+from typing import Literal, Self
+
 import torch
+from pydantic import BaseModel, Field, model_validator, PositiveInt
 from torch import nn
 
 from lichessbot.moves import MOVE_COUNT
 
 
-class _ChessPolicyTransformer(nn.Module):
+class TransformerConfig(BaseModel, extra='forbid', frozen=True):
+    """Dimensions of the board transformer and its policy head."""
+
+    name: Literal['transformer'] = 'transformer'
+    layers: PositiveInt = 3
+    embedding_dim: PositiveInt = 64
+    heads: PositiveInt = 4
+    feedforward_dim: PositiveInt = 128
+    dropout: float = Field(default=0.0, ge=0, lt=1)
+    hidden_dim: PositiveInt = 64
+
+    @model_validator(mode='after')
+    def _validate_heads(self) -> Self:
+        if self.embedding_dim % self.heads:
+            msg = 'embedding_dim must be divisible by heads'
+            raise ValueError(msg)
+        return self
+
+
+class Transformer(nn.Module):
     """Predict next-move logits with a transformer encoder."""
 
-    def __init__(self, encoder_layers: int) -> None:
+    def __init__(self, config: TransformerConfig) -> None:
         super().__init__()
         squares = 8 * 8
-        width = 64
+        width = config.embedding_dim
         self.square_embedding = nn.Linear(18, width)
         self.position_embedding = nn.Parameter(torch.empty(1, squares, width))
         nn.init.normal_(self.position_embedding, std=0.02)
@@ -20,22 +42,22 @@ class _ChessPolicyTransformer(nn.Module):
             *(
                 nn.TransformerEncoderLayer(
                     d_model=width,
-                    nhead=4,
-                    dim_feedforward=128,
-                    dropout=0.0,
+                    nhead=config.heads,
+                    dim_feedforward=config.feedforward_dim,
+                    dropout=config.dropout,
                     activation='gelu',
                     batch_first=True,
                     norm_first=True,
                 )
-                for _ in range(encoder_layers)
+                for _ in range(config.layers)
             ),
             nn.LayerNorm(width),
         )
         self.policy = nn.Sequential(
             nn.Flatten(),
-            nn.Linear(squares * width, width),
+            nn.Linear(squares * width, config.hidden_dim),
             nn.GELU(),
-            nn.Linear(width, MOVE_COUNT),
+            nn.Linear(config.hidden_dim, MOVE_COUNT),
         )
 
     def forward(self, boards: torch.Tensor) -> torch.Tensor:
@@ -49,17 +71,3 @@ class _ChessPolicyTransformer(nn.Module):
         tokens = self.square_embedding(squares) + self.position_embedding
         logits: torch.Tensor = self.policy(self.encoder(tokens))
         return logits
-
-
-class ChessPolicyTransformerSmall(_ChessPolicyTransformer):
-    """Transformer with three encoder blocks."""
-
-    def __init__(self) -> None:
-        super().__init__(encoder_layers=3)
-
-
-class ChessPolicyTransformerDeep(_ChessPolicyTransformer):
-    """Transformer with six encoder blocks."""
-
-    def __init__(self) -> None:
-        super().__init__(encoder_layers=6)
